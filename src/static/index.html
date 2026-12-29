@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' ipc: http://ipc.localhost; connect-src 'self' ipc: http://ipc.localhost; media-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; script-src 'self'">
+  <title>Enaga</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="studio">
+  <header class="bar" data-tauri-drag-region>
+    <div class="tl-space" data-tauri-drag-region></div>
+    <div class="pill seg" id="srcseg" role="group" aria-label="音声ソース">
+      <button id="src-sys" aria-label="PC音声" title="PC音声（システム出力：動画・会議など PC で再生中の音）">
+        <svg viewBox="0 0 24 24"><path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/></svg>
+      </button>
+      <button id="src-mic" aria-label="マイク" title="マイク入力（自分の声）">
+        <svg viewBox="0 0 24 24"><rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M6 11.5a6 6 0 0 0 12 0M12 17.5v3"/></svg>
+      </button>
+      <button id="src-mix" aria-label="両方" title="両方（マイク＋PC音声をミックス）">
+        <svg viewBox="0 0 24 24"><path d="M3.5 10h2.5L9.5 6.5v11L6 14H3.5z"/><rect x="14.5" y="4.5" width="5" height="9" rx="2.5"/><path d="M12.5 11.5a4.5 4.5 0 0 0 9 0M17 16v3"/></svg>
+      </button>
+    </div>
+    <div class="pill langs">
+    <label class="sel" title="話している言語">
+      <select aria-label="話している言語" id="lang">
+        <option value="auto">自動</option>
+        <option value="ja">日本語</option><option value="en">English</option>
+        <option value="zh">中文</option><option value="ko">한국어</option>
+        <option value="fr">Français</option><option value="de">Deutsch</option>
+        <option value="es">Español</option><option value="it">Italiano</option>
+        <option value="pt">Português</option><option value="nl">Nederlands</option>
+        <option value="pl">Polski</option><option value="el">Ελληνικά</option>
+        <option value="vi">Tiếng Việt</option><option value="ar">العربية</option>
+      </select>
+    </label>
+    <label class="sel" title="同時翻訳（Hy-MT3・この PC 内で実行）">
+      <select aria-label="翻訳先" id="tr">
+        <option value="off">翻訳オフ</option>
+        <option value="en">→ English</option>
+        <option value="ja">→ 日本語</option>
+        <option value="zh-hans">→ 简体中文</option>
+        <option value="zh-hant">→ 繁體中文</option>
+        <option value="ko">→ 한국어</option>
+      </select>
+    </label>
+    </div>
+    <div class="flex" data-tauri-drag-region></div>
+    <button class="pill rec" id="rec" title="録音開始">
+      <span class="ring"><span class="core"></span></span><span class="lbl">録音開始</span><span id="rec-time" hidden></span>
+    </button>
+    <button class="pill round" id="lib" title="録音履歴" aria-label="録音履歴"><svg viewBox="0 0 24 24"><path d="M2 6a2 2 0 0 1 2-2h5l3 3h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z M2 10h20"/></svg></button>
+    <button class="pill round" id="snip" aria-label="画面翻訳" title="画面の一部を翻訳">
+      <svg viewBox="0 0 24 24"><path d="M4 8.5V5.5A1.5 1.5 0 0 1 5.5 4h3M15.5 4h3A1.5 1.5 0 0 1 20 5.5v3M20 15.5v3a1.5 1.5 0 0 1-1.5 1.5h-3M8.5 20h-3A1.5 1.5 0 0 1 4 18.5v-3M8 9.5V8h8v1.5M12 8v8M10.5 16h3"/></svg>
+    </button>
+    <div class="pop-wrap">
+      <button class="pill round" id="more" title="その他">
+        <svg viewBox="0 0 24 24" class="fill"><circle cx="6" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18" cy="12" r="1.6"/></svg>
+      </button>
+      <div class="pop" id="more-pop" hidden>
+        <button data-act="import">音声ファイルを読み込む…</button>
+        <button data-act="clear">字幕を消去</button>
+        <button data-act="pin" id="pin" aria-pressed="false">常に手前に表示</button>
+        <hr>
+        <button data-act="settings">設定…</button>
+        <button data-act="models">モデルのフォルダを開く</button>
+      </div>
+    </div>
+    <div class="wc-space"></div>
+  </header>
+
+  <main>
+    <div id="ask" class="cap-notice" role="status" hidden></div>
+    <section id="live" class="view">
+      <div id="cap-err" class="cap-err" hidden></div>
+      <div id="cap-notice" class="cap-notice" hidden></div>
+      <div id="captions" class="captions"></div>
+      <div id="empty" class="empty">
+        <div id="empty-icon"></div>
+        <p id="empty-text"></p>
+        <div id="empty-extra"></div>
+      </div>
+    </section>
+
+    <section id="library" class="view" hidden>
+      <aside class="lib-side">
+        <input id="search" type="search" placeholder="検索">
+        <ul id="list"></ul>
+      </aside>
+      <div id="detail" class="lib-detail"></div>
+    </section>
+  </main>
+
+  <div id="dlbar" class="dlbar" hidden></div>
+  <footer class="status">
+    <span class="sdot" id="sdot"></span><span id="stext"></span>
+    <span class="meter" id="smeter" hidden><i></i></span>
+  </footer>
+
+  <dialog id="settings">
+    <form method="dialog" class="dlg">
+      <nav aria-label="設定項目">
+        <h2>設定</h2>
+        <button type="button" id="tab-general">一般</button>
+        <button type="button" id="tab-test">音声テスト</button>
+        <button type="button" id="tab-outside">AI連携（MCP）</button>
+        <button type="button" id="tab-more">詳細設定</button>
+        <button type="button" id="tab-models">モデル</button>
+      </nav>
+      <section id="s-general">
+      <h2>一般</h2>
+
+      <label class="field">音声認識モデル
+        <select id="s-asr-model">
+          <option value="auto">自動（おすすめ）</option>
+          <option value="standard">標準（精度重視・約 1.7GB）</option>
+          <option value="nano">軽量 nano（速さ重視・約 390MB）</option>
+        </select>
+      </label>
+      <label class="field">マイク <select id="s-mic"></select></label>
+      <label class="check"><input type="checkbox" id="s-speakers"> 話し手が変わったら字幕を分ける</label>
+
+      </section>
+      <section id="s-test" hidden><h2>音声テスト</h2>
+      <div class="input-test">
+        <div class="row wrap">
+          <select id="t-source" aria-label="テストする音声ソース">
+            <option value="system">PC音声（システム出力）</option>
+            <option value="mic">マイク</option>
+            <option value="mix">両方（マイク＋PC音声）</option>
+          </select>
+          <button type="button" id="t-toggle">テスト開始</button>
+          <button type="button" id="t-apply" hidden>このソースを使う</button>
+        </div>
+        <div class="tmeter-row">
+          <span class="sdot" id="t-dot"></span>
+          <div class="tmeter" id="t-meter"><i></i></div>
+          <span class="tpeak" id="t-peak">0%</span>
+        </div>
+        <div id="t-msg" class="small muted">テストしたい音声ソースを選んで「テスト開始」を押してください。</div>
+        <audio id="t-audio" controls hidden></audio>
+      </div>
+      <p id="s-audio-note" class="small muted"></p>
+      </section>
+
+      <section id="s-outside" hidden><h2>AI連携（MCP）</h2>
+      <label class="check"><input type="checkbox" id="s-outside-on"> 外部の AI から録音を読めるようにする</label>
+      <p class="small muted">この PC の AI アプリ（MCP に対応したもの）が、録音の一覧、文字起こし、議事録を読み、題名と会議名を書き、作った議事録を保存できます。音声は渡さず、削除もできません。<br><b>読まれた文字は、その AI のサービスへ送られることがあります。</b></p>
+      <div id="s-outside-how">
+        <p class="small">つなぐには、AI アプリの MCP の設定に Enaga を登録します。頼み文を AI に貼り付けると、AI が登録するか、やり方を教えてくれます。</p>
+        <div class="row wrap"><button type="button" class="primary" id="s-outside-ask">AI への頼み文をコピー</button><button type="button" id="s-outside-copy">自分で登録する人向け: 設定（JSON）をコピー</button></div>
+        <p class="small muted">この PC で動き、MCP の stdio に対応した AI アプリで使えます。ブラウザで開く AI からは、ふつうつながりません。</p>
+      </div>
+      <p id="s-outside-no" class="small err" hidden>組織の設定で禁止されています。</p>
+      </section>
+
+      <section id="s-more" hidden><h2>詳細設定</h2>
+      <p class="small muted">ふだんは変える必要はありません。</p>
+      <label class="check"><input type="checkbox" id="s-mic-ns"> マイクのノイズ抑制 <small>静かな部屋で口元のマイクならオフの方が聞き取れることがある</small></label>
+      <label class="check"><input type="checkbox" id="s-mic-agc"> マイクの自動音量調整 <small>オフにするときは OS 側でマイクの入力音量を合わせる</small></label>
+      <label class="field">計算デバイス
+        <select id="s-backend">
+          <option value="auto">自動（GPUがあれば使用）</option>
+          <option value="cpu">CPU のみ</option>
+          <option value="vulkan">GPU (Vulkan)</option>
+          <option value="metal">GPU (Metal / Mac)</option>
+        </select>
+      </label>
+      <label class="field">CPU スレッド数 <input id="s-threads" type="number" min="0" max="64" step="1"><small>0 = 自動</small></label>
+      <label class="field">プロキシ <input id="s-proxy" type="text" spellcheck="false" autocomplete="off" placeholder="空欄 = この PC の設定に合わせる"></label>
+      <p id="s-proxy-err" class="small err" hidden></p>
+
+      </section>
+      <section id="s-models" hidden>
+      <h2>モデル</h2>
+      <h3>音声認識モデル（Cohere Transcribe）</h3>
+      <div id="m-status" class="mstatus"></div>
+      <div class="row wrap">
+        <button type="button" id="m-pick">ファイルを選択…</button>
+        <button type="button" id="m-dir">フォルダを開く</button>
+        <button type="button" id="m-dl">再ダウンロード</button>
+      </div>
+      <h3>翻訳モデル（Tencent Hy-MT3 1.8B）</h3>
+      <div id="t-status" class="mstatus"></div>
+      <h3>検出された計算デバイス</h3>
+      <pre id="devices"></pre>
+      </section>
+
+      <div class="row end"><button value="close" class="primary">閉じる</button></div>
+    </form>
+  </dialog>
+
+
+  <div id="toast" hidden></div>
+  <div id="drop" hidden>ドロップして読み込む</div>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

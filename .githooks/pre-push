@@ -1,0 +1,11 @@
+#!/bin/sh
+# Stops a push that would publish personal information (scripts/audit-private.mjs).
+# Turn on once per clone: git config core.hooksPath .githooks
+zero=0000000000000000000000000000000000000000
+while read -r _ new _ old; do
+  [ "$new" = $zero ] && continue
+  node scripts/audit-private.mjs --range "$new --not --remotes=$1" || {
+    echo "Push stopped. Take it out of the commits first: a later commit does not remove it from the history." >&2
+    exit 1
+  }
+done

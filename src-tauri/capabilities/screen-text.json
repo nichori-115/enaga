@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "screen-text",
+  "description": "Windows for translating a part of the screen: they only listen to events",
+  "windows": ["ocr", "snip-*"],
+  "permissions": ["core:event:default"]
+}

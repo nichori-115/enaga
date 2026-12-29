@@ -1,0 +1,115 @@
+# Builds, smoke-tests, and publishes the Rust / Tauri v2 Windows release assets on v* tags.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to publish (e.g. v0.4.0)'
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release-windows:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Verify tag matches package.json version
+        run: |
+          $tag = if ('${{ inputs.tag }}') { '${{ inputs.tag }}' } else { '${{ github.ref_name }}' }
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ($tag -ne "v$version") {
+            throw "Tag '$tag' does not match package.json version 'v$version'"
+          }
+          "RELEASE_TAG=$tag" >> $env:GITHUB_ENV
+          "VERSION=$version" >> $env:GITHUB_ENV
+
+      - run: npm ci
+      - run: npm run test:rust
+      - run: npm test
+      - run: npm run tauri:package
+
+      - name: Smoke-test Setup.exe and portable zip
+        run: |
+          $setup = "release/Enaga Setup $($env:VERSION).exe"
+          $zip = "release/Enaga-$($env:VERSION)-win-x64-portable.zip"
+          foreach ($f in $setup, $zip) { if (-not (Test-Path $f)) { throw "Not built: $f" } }
+          "SETUP=$setup" >> $env:GITHUB_ENV
+          "ZIP=$zip" >> $env:GITHUB_ENV
+
+          function Test-App($exe) {
+            $dir = Split-Path $exe
+            foreach ($lib in 'transcribe', 'llama', 'llama-vulkan') {
+              if (-not (Get-ChildItem "$dir/natives/$lib/*.dll" -ErrorAction Ignore)) { throw "No DLLs in natives/$lib" }
+            }
+            $p = Start-Process $exe -PassThru
+            Start-Sleep 15
+            $p.Refresh()
+            if ($p.HasExited) { throw "$exe quit with code $($p.ExitCode)" }
+            if ($p.MainWindowTitle -ne 'Enaga') { throw "Unexpected window: '$($p.MainWindowTitle)'" }
+            Stop-Process -Id $p.Id -Force
+            $p.WaitForExit()
+          }
+
+          Expand-Archive $zip "$env:RUNNER_TEMP/持ち運び 版"
+          Test-App (Get-ChildItem "$env:RUNNER_TEMP/持ち運び 版" -Recurse -Filter Enaga.exe).FullName
+
+          $p = Start-Process (Resolve-Path $setup) '/S' -PassThru -Wait
+          if ($p.ExitCode) { throw "Setup failed with code $($p.ExitCode)" }
+          $app = Get-ItemProperty 'HKCU:/Software/Microsoft/Windows/CurrentVersion/Uninstall/*' | Where-Object DisplayName -eq 'Enaga'
+          if (-not $app) { throw 'Not registered as an app of the current user' }
+          $dir = $app.InstallLocation.Trim('"')
+          Test-App "$dir/enaga.exe"
+
+          Start-Process $app.UninstallString.Trim('"') '/S' -Wait
+          for ($i = 0; $i -lt 30 -and (Test-Path "$dir/enaga.exe"); $i++) { Start-Sleep 1 }
+          if (Test-Path "$dir/enaga.exe") { throw 'Still there after uninstalling' }
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $setupHash = (Get-FileHash $env:SETUP).Hash
+          $zipHash = (Get-FileHash $env:ZIP).Hash
+          $setupName = Split-Path $env:SETUP -Leaf
+          $zipName = Split-Path $env:ZIP -Leaf
+          $notes = @(
+            "Rust + Tauri v2 版の Enaga $($env:VERSION) です。",
+            "",
+            "### ダウンロード",
+            "- **$setupName**: Windows 10/11 (x64) 用インストーラ（管理者権限不要）",
+            "- **$zipName**: ポータブル版（展開するだけですぐ使えます）",
+            "",
+            "### SHA-256",
+            "- ``$setupName``: ``$setupHash``",
+            "- ``$zipName``: ``$zipHash``"
+          ) -join "`n"
+          $notesFile = "$env:RUNNER_TEMP/release-notes.md"
+          Set-Content -Path $notesFile -Value $notes -Encoding utf8
+
+          gh release view $env:RELEASE_TAG *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $env:RELEASE_TAG $env:SETUP $env:ZIP --clobber
+            gh release edit $env:RELEASE_TAG --title "Enaga $($env:VERSION)" --notes-file $notesFile --latest
+          } else {
+            gh release create $env:RELEASE_TAG $env:SETUP $env:ZIP --title "Enaga $($env:VERSION)" --notes-file $notesFile --latest
+          }

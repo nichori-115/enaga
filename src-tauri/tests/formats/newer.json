@@ -1,0 +1,8 @@
+{
+  "formatVersion": 999,
+  "id": "20261228-100000-abcd",
+  "title": "未来の録音",
+  "createdAt": "2030-01-01T00:00:00+00:00",
+  "segments": { "file": "segments.bin" },
+  "status": "somethingNew"
+}

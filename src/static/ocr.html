@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' ipc: http://ipc.localhost; connect-src 'self' ipc: http://ipc.localhost; media-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; script-src 'self'">
+  <title>画面の翻訳 - Enaga</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="ocr">
+  <main id="ocr-body"></main>
+  <footer>
+    <span id="ocr-state" class="muted small"></span><span class="flex"></span>
+    <button class="btn" id="ocr-keep" title="この文字と訳を、いまの録音の資料にする" hidden>録音に残す</button>
+    <button class="btn" id="ocr-copy-tr" title="訳だけをコピー">訳をコピー</button>
+    <button class="btn" id="ocr-copy" title="原文と訳をコピー">原文と訳をコピー</button>
+    <button class="btn" id="ocr-again">別の範囲</button>
+  </footer>
+  <script type="module" src="ocr.js"></script>
+</body>
+</html>

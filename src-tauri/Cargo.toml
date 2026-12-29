@@ -1,0 +1,56 @@
+[package]
+name = "enaga"
+version = "0.6.0"
+description = "Offline speech-to-text and live captions powered by Cohere Transcribe & Rust"
+authors = ["nichori-115"]
+license = "MIT"
+edition = "2021"
+rust-version = "1.89"
+
+[lib]
+name = "enaga_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+cc = "1"
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-global-shortcut = "2"
+tauri-plugin-single-instance = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "fs", "io-util", "process"] }
+reqwest = { version = "0.12", default-features = false, features = ["stream", "rustls-tls", "rustls-tls-native-roots", "system-proxy"] }
+futures-util = "0.3"
+libloading = "0.8"
+cpal = "0.15"
+symphonia = { version = "0.5", default-features = false, features = ["pcm", "wav", "mp3", "aac", "isomp4", "ogg", "vorbis", "flac"] }
+rfd = "0.15"
+trash = "5"
+dirs = "6"
+chrono = { version = "0.4", features = ["clock"] }
+rand = "0.8"
+url = "2"
+urlencoding = "2"
+base64 = "0.22"
+nnnoiseless = { version = "0.5.2", default-features = false }
+rten = { version = "0.28", default-features = false, features = ["onnx_format"] }
+rten-tensor = "0.28"
+png = "0.18"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_System_Console"] }
+
+[profile.release]
+panic = "abort"
+codegen-units = 1
+lto = true
+opt-level = 3
+strip = true
+
+# Checking a model takes minutes without this.
+[profile.dev.package.sha2]
+opt-level = 3

@@ -1,0 +1,110 @@
+# Builds the Windows installer and the portable zip of Enaga (Rust / Tauri v2), and checks that both start.
+# The runner has no microphone or speakers: live captions and recording still need a real PC.
+name: Windows installer
+
+on:
+  push:
+    branches: [main, dev]
+    paths-ignore: ['**.md']
+  pull_request:
+    branches: [main, dev]
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run test:rust
+      - name: Read a slide with the downloaded model
+        run: node scripts/cargo.mjs test --manifest-path src-tauri/Cargo.toml --release --lib -- --ignored --nocapture reads_a_slide
+      - run: npm test
+      - run: npm run tauri:package
+
+      - name: Find the packages
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $setup = "release/Enaga Setup $version.exe"
+          $zip = "release/Enaga-$version-win-x64-portable.zip"
+          foreach ($f in $setup, $zip) { if (-not (Test-Path $f)) { throw "Not built: $f" } }
+          "SETUP=$setup" >> $env:GITHUB_ENV
+          "ZIP=$zip" >> $env:GITHUB_ENV
+          '| File | MB | SHA-256 |', '|---|---|---|' >> $env:GITHUB_STEP_SUMMARY
+          foreach ($f in $setup, $zip) {
+            "| $(Split-Path $f -Leaf) | $([math]::Round((Get-Item $f).Length / 1MB, 1)) | $((Get-FileHash $f).Hash) |" >> $env:GITHUB_STEP_SUMMARY
+          }
+
+      - name: Translate a part of the screen
+        run: |
+          Expand-Archive $env:ZIP "$env:RUNNER_TEMP/screen"
+          ./scripts/test-screen-translation.ps1 (Get-ChildItem "$env:RUNNER_TEMP/screen" -Recurse -Filter Enaga.exe).FullName "$env:RUNNER_TEMP/screen-test"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: screen-translation
+          path: ${{ runner.temp }}/screen-test/*.png
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Install, start and uninstall
+        run: |
+          function Test-App($exe) {
+            $dir = Split-Path $exe
+            foreach ($lib in 'transcribe', 'llama', 'llama-vulkan') {
+              if (-not (Get-ChildItem "$dir/natives/$lib/*.dll" -ErrorAction Ignore)) { throw "No DLLs in natives/$lib" }
+            }
+            $p = Start-Process $exe -PassThru
+            Start-Sleep 15
+            $p.Refresh()
+            if ($p.HasExited) { throw "$exe quit with code $($p.ExitCode)" }
+            if ($p.MainWindowTitle -ne 'Enaga') { throw "Unexpected window: '$($p.MainWindowTitle)'" }
+            Stop-Process -Id $p.Id -Force
+            $p.WaitForExit()
+            Write-Host "Started: $exe"
+          }
+
+          Expand-Archive $env:ZIP "$env:RUNNER_TEMP/持ち運び 版"
+          Test-App (Get-ChildItem "$env:RUNNER_TEMP/持ち運び 版" -Recurse -Filter Enaga.exe).FullName
+
+          $p = Start-Process (Resolve-Path $env:SETUP) '/S' -PassThru -Wait
+          if ($p.ExitCode) { throw "Setup failed with code $($p.ExitCode)" }
+          $app = Get-ItemProperty 'HKCU:/Software/Microsoft/Windows/CurrentVersion/Uninstall/*' | Where-Object DisplayName -eq 'Enaga'
+          if (-not $app) { throw 'Not registered as an app of the current user' }
+          $dir = $app.InstallLocation.Trim('"')
+          Test-App "$dir/enaga.exe"
+
+          Start-Process $app.UninstallString.Trim('"') '/S' -Wait
+          for ($i = 0; $i -lt 30 -and (Test-Path "$dir/enaga.exe"); $i++) { Start-Sleep 1 }
+          if (Test-Path "$dir/enaga.exe") { throw 'Still there after uninstalling' }
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ env.SETUP }}
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ env.ZIP }}
+          archive: false
+          if-no-files-found: error
+          retention-days: 14

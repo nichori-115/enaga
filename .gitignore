@@ -1,0 +1,16 @@
+node_modules
+dist
+release
+build
+src-tauri/target
+src-tauri/natives
+src-tauri/gen
+.DS_Store
+
+# Internal / company-specific docs and configuration (never committed)
+README.internal.md
+*.internal.md
+docs/internal/
+enaga.config.json
+koetori.config.json
+screenshots/
