@@ -11,7 +11,7 @@ All notable changes to **Enaga** are documented in this file.
 - **Local CLI & MCP Server (`outside`)**: Optional read/search/rename CLI (`enaga list`, `search`, `show`, `rename`) and stdio MCP server (`enaga mcp`), off by default and controllable via organization policy (`allowOutsideAccess`). The settings copy a request that has an AI app register Enaga with itself, or explain how. Connected AIs are told to ask once for the style of the minutes, and to ask who spoke instead of guessing.
 - **Screen Text Retention in Recordings**: Option to keep recognized screen/slide text inside an active recording at the captured timestamp and include it in AI prompt exports.
 - **Resilient WAV Recording (`wav.rs`)**: Disk-full survival during active recordings with in-memory fallback, silence padding when memory limits are reached, and recovery reporting.
-- **macOS CI & Rust Linting**: Added `.github/workflows/macos.yml` (Apple Silicon DMG build, test, and codesign check) alongside `rustfmt` and `clippy` lint scripts.
+- **Rust Linting**: Added `rustfmt` and `clippy` lint scripts.
 - **Developer Documentation**: Added `AGENTS.md` and `docs/` guides (`architecture.md`, `development.md`, `testing.md`, `release.md`).
 - **Several recordings at once**: `⌘`-click (`Ctrl` on Windows), `Shift`-click and `⌘A` pick recordings in the history. A right click or `Delete` moves them to the trash after asking, and they can be transcribed again together.
 - **Audit for personal information** (`npm run audit:private`): Checks files, Git history and finished apps for private names, home folders, keys and e-mail addresses. It is part of `lint` and packaging, and a Git hook runs it before a push.
